@@ -150,13 +150,25 @@ mocks:
   Put the "after" variant **above** the "before" one.
 - `$when` / `$unless` on an object inside an array of `response` (any
   depth): the item is dropped when the condition fails; mocker strips both
-  keys from the body.
+  keys from the body. The array can be the whole body (`response: [...]`).
+- An item can also **appear** after a call: `$when: a1-done` on it. Combine
+  both on one item for a lifecycle (`$when: a1-done` + `$unless: b2-done`:
+  the next task shows up when A closes and leaves when it closes itself).
+- `sets` takes literal flag names, so a wildcard trigger
+  (`/api/tasks/*/complete/`) cannot tell items apart: write one trigger mock
+  per item that must change state.
+- Pick as trigger the call that changes the state in the real backend (the
+  `complete`/`end` POST), not the one before it: the app may still call
+  something in between that must see the old state.
 - Flags are per scenario and live in the browser session. They reset when
   the user turns the scenario on again, clicks the `⚑ n ↺` chip in the
   popup, or restarts the browser. You cannot reset them from the files: ask
   the user.
 - Check them in `.mocks/.runtime/state.json`:
   `{ "updatedAt": "…", "flags": { "<scenario-id>": ["a1-done"] } }`.
+- Flags need extension 1.3.0 or later. `state.json` only exists from that
+  version: if it is missing while `requests.json` updates, ask the user to
+  update the extension instead of falling back to one scenario per state.
 
 ## Workflow
 
@@ -166,7 +178,10 @@ mocks:
 2. **Activation is browser state, not yours**: ask the user to turn the
    scenario on with its switch in the popup. When two active scenarios mock
    the same url, the last activated one wins.
-3. Ask the user to use the app (or reload the tab), then verify in the
+3. Before asking for a test, read `requests.json` for the urls you mock. If a
+   recent entry was served by another scenario (`scenario` field), name it
+   and ask the user to turn it off: otherwise it may keep winning.
+4. Ask the user to use the app (or reload the tab), then verify in the
    runtime log.
 
 ## WebSocket pushes
@@ -236,6 +251,9 @@ Last 200 requests from tabs with mocking enabled:
   mock.
 - The file only updates while the user browses with the extension connected;
   a stale `updatedAt` means no new traffic, not a failure.
+- Every tab with mocking enabled writes to the same log. With several dev
+  servers open (one per worktree, each on its own port), filter the entries
+  by `origin` before drawing conclusions.
 - Both logs are purged at the start of each browser session — everything in
   them belongs to the current session.
 
@@ -297,3 +315,8 @@ Last 200 WebSocket frames from tabs with mocking enabled, both directions:
   the flags were reset — check `.runtime/state.json`.
 - A `when` variant never matches: it is below the plain mock for the same
   url, and the first match wins.
+- Your url is answered by another scenario: `scenario` in `requests.json`
+  names a different id. Another active scenario mocks the same url and was
+  activated later — ask the user to turn it off.
+- A "before" and an "after" scenario for one flow: the user has to switch
+  them by hand at the right moment. Use flags in one scenario instead.
